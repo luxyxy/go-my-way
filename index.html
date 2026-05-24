@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GO MY WAY</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/*
+  FAMICOM PALETTE (strict subset)
+  #000000  black
+  #FCFCFC  white
+  #F83800  red
+  #0058F8  blue
+  #00A800  green
+  #FCA044  orange  (used for player car)
+  #787878  mid-grey
+  #BCBCBC  light-grey
+*/
+:root {
+  --black:   #000000;
+  --white:   #FCFCFC;
+  --red:     #F83800;
+  --blue:    #0058F8;
+  --green:   #00A800;
+  --orange:  #FCA044;
+  --grey:    #787878;
+  --lgrey:   #BCBCBC;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--black);
+  font-family: 'Press Start 2P', monospace;
+  color: var(--white);
+  overflow: hidden;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  image-rendering: pixelated;
+}
+
+/* scanlines */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent, transparent 3px,
+    rgba(0,0,0,0.25) 3px, rgba(0,0,0,0.25) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ===== SCREENS ===== */
+.screen {
+  display: none;
+  position: fixed; inset: 0;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background: var(--black);
+}
+.screen.active { display: flex; }
+
+/* ===== BLINK ===== */
+@keyframes blink { 50% { visibility: hidden; } }
+.blink { animation: blink 0.8s step-end infinite; }
+
+/* ===== TITLE ===== */
+#titleScreen { gap: 0; }
+
+.title-border {
+  border: 4px solid var(--white);
+  padding: 32px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  position: relative;
+}
+
+.title-label {
+  font-size: 9px;
+  letter-spacing: 6px;
+  color: var(--lgrey);
+}
+
+.title-main {
+  font-size: clamp(32px, 7vw, 64px);
+  color: var(--green);
+  letter-spacing: 4px;
+  line-height: 1;
+}
+
+.title-sub {
+  font-size: clamp(12px, 2.5vw, 20px);
+  color: var(--white);
+  letter-spacing: 16px;
+}
+
+.title-divider {
+  width: 100%;
+  height: 4px;
+  background: var(--white);
+}
+
+.hi-line {
+  font-size: 8px;
+  color: var(--lgrey);
+  letter-spacing: 3px;
+}
+.hi-val { color: var(--green); }
+
+.lets-start {
+  font-size: 10px;
+  letter-spacing: 4px;
+  color: var(--white);
+  margin-top: 4px;
+}
+
+.title-btns {
+  display: flex; gap: 16px; flex-wrap: wrap; justify-content: center;
+}
+
+/* ===== BUTTONS ===== */
+.btn {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  padding: 12px 20px;
+  border: 3px solid var(--white);
+  background: var(--black);
+  color: var(--white);
+  cursor: pointer;
+  letter-spacing: 2px;
+  outline: none;
+  transition: background 0.05s, color 0.05s;
+}
+.btn:hover  { background: var(--white); color: var(--black); }
+.btn:active { background: var(--lgrey); color: var(--black); }
+
+.btn.accent {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.btn.accent:hover  { background: var(--blue); color: var(--white); }
+.btn.accent:active { background: var(--blue); color: var(--lgrey); }
+
+.btn.green {
+  border-color: var(--green);
+  color: var(--green);
+}
+.btn.green:hover  { background: var(--green); color: var(--black); }
+.btn.green:active { background: var(--green); color: var(--black); }
+
+/* ===== NAME SCREEN ===== */
+#nameScreen { gap: 28px; }
+
+.name-title { font-size: 12px; color: var(--white); letter-spacing: 3px; }
+
+.name-input {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 20px;
+  background: var(--black);
+  border: 0;
+  border-bottom: 4px solid var(--orange);
+  color: var(--orange);
+  text-align: center;
+  width: 240px;
+  padding: 8px 4px;
+  outline: none;
+  letter-spacing: 6px;
+}
+
+.name-hint { font-size: 7px; color: var(--grey); letter-spacing: 2px; }
+
+/* ===== GAME UI ===== */
+.game-ui {
+  position: fixed; top: 0; left: 0; right: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 16px;
+  pointer-events: none;
+  z-index: 100;
+  border-bottom: 3px solid var(--white);
+  background: var(--black);
+}
+.ui-cell { display: flex; flex-direction: column; gap: 3px; }
+.ui-label { font-size: 6px; color: var(--grey); letter-spacing: 2px; }
+.ui-value { font-size: 12px; color: var(--white); letter-spacing: 2px; }
+.ui-value.accent-g { color: var(--green); }
+.ui-value.accent-o { color: var(--orange); }
+
+.lives-row { display: flex; gap: 4px; }
+.life-pip {
+  width: 10px; height: 10px;
+  background: var(--red);
+}
+.life-pip.lost { background: var(--grey); }
+
+/* speed bar */
+.spd-bar-track {
+  width: 80px; height: 6px;
+  border: 2px solid var(--grey);
+  margin-top: 2px;
+}
+.spd-bar-fill {
+  height: 100%;
+  background: var(--green);
+  transition: width 0.2s, background 0.2s;
+}
+
+/* ===== GAME OVER ===== */
+#gameOverScreen { gap: 22px; }
+
+.gameover-box {
+  border: 4px solid var(--red);
+  padding: 28px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.gameover-title {
+  font-size: clamp(22px, 5vw, 40px);
+  color: var(--red);
+  letter-spacing: 4px;
+}
+.result-label { font-size: 7px; color: var(--grey); letter-spacing: 3px; }
+.result-val   { font-size: 20px; color: var(--orange); letter-spacing: 2px; margin-top: 4px; }
+.new-record   { font-size: 8px; color: var(--green); letter-spacing: 3px; }
+
+/* ===== RANKING ===== */
+#rankingScreen { gap: 20px; overflow-y: auto; padding: 20px; }
+
+.rank-title { font-size: 16px; color: var(--white); letter-spacing: 5px; }
+.rank-divider { width: 400px; max-width: 90vw; height: 3px; background: var(--white); }
+
+.rank-table {
+  width: min(440px, 92vw);
+  border-collapse: collapse;
+  font-size: 9px;
+}
+.rank-table thead th {
+  color: var(--grey);
+  font-size: 7px;
+  letter-spacing: 3px;
+  padding: 6px 10px;
+  border-bottom: 2px solid var(--grey);
+  text-align: left;
+}
+.rank-table tbody tr { border-bottom: 1px solid #222; }
+.rank-table tbody td { padding: 10px 10px; }
+
+.rk-num { font-size: 13px; color: var(--grey); }
+.rk-1 .rk-num { color: var(--orange); }
+.rk-2 .rk-num { color: var(--lgrey); }
+.rk-3 .rk-num { color: var(--blue); }
+.rk-name  { color: var(--white); }
+.rk-score { color: var(--green); font-size: 11px; }
+.rk-me .rk-name  { color: var(--orange); }
+.rk-me .rk-score { color: var(--orange); }
+
+.loading-txt { font-size: 8px; color: var(--grey); }
+
+/* ===== COUNTDOWN ===== */
+#countdownOverlay {
+  display: none;
+  position: fixed; inset: 0;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.55);
+  z-index: 500;
+  pointer-events: none;
+}
+#countdownOverlay.active { display: flex; }
+#countdownNum {
+  font-size: 100px;
+  color: var(--white);
+  letter-spacing: 4px;
+}
+
+/* ===== MOBILE ===== */
+.mobile-btns {
+  position: fixed; bottom: 20px; left: 0; right: 0;
+  display: none;
+  justify-content: space-between;
+  padding: 0 24px;
+  pointer-events: none;
+  z-index: 200;
+}
+@media (max-width: 768px) { .mobile-btns { display: flex; } }
+
+.touch-btn {
+  width: 72px; height: 72px;
+  border: 3px solid var(--white);
+  background: var(--black);
+  color: var(--white);
+  font-size: 20px;
+  font-family: 'Press Start 2P', monospace;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: all;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+.touch-btn:active { background: var(--white); color: var(--black); }
+</style>
+</head>
+<body>
+
+<!-- TITLE -->
+<div id="titleScreen" class="screen active">
+  <div class="title-border">
+    <div class="title-main">GO MY WAY</div>
+    <div class="title-divider"></div>
+    <div class="hi-line">HI-SCORE &nbsp;<span class="hi-val" id="titleHi">000000</span></div>
+    <div class="lets-start blink">-- LET'S START --</div>
+    <div class="title-btns">
+      <button class="btn" onclick="showNameEntry()">START GAME</button>
+      <button class="btn green" onclick="goRanking()">RANKING</button>
+    </div>
+  </div>
+</div>
+
+<!-- NAME ENTRY -->
+<div id="nameScreen" class="screen">
+  <div class="name-title">ENTER YOUR NAME</div>
+  <input class="name-input" id="nameInput" type="text" maxlength="8" placeholder="PLAYER"
+         autocomplete="off" spellcheck="false">
+  <div class="name-hint">UP TO 8 CHARACTERS</div>
+  <div class="title-btns">
+    <button class="btn" onclick="startGameFromName()">READY!</button>
+    <button class="btn accent" onclick="goTitle()">BACK</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="gameScreen" class="screen">
+  <canvas id="gameCanvas"></canvas>
+  <div class="game-ui">
+    <div class="ui-cell">
+      <div class="ui-label">SCORE</div>
+      <div class="ui-value accent-o" id="uiScore">000000</div>
+    </div>
+    <div class="ui-cell" style="align-items:center">
+      <div class="ui-label">KM/H</div>
+      <div class="ui-value accent-g" id="uiSpd">000</div>
+      <div class="spd-bar-track"><div class="spd-bar-fill" id="spdFill" style="width:5%"></div></div>
+    </div>
+    <div class="ui-cell" style="align-items:flex-end">
+      <div class="ui-label">LIFE</div>
+      <div class="lives-row" id="livesRow">
+        <div class="life-pip"></div>
+        <div class="life-pip"></div>
+        <div class="life-pip"></div>
+      </div>
+    </div>
+  </div>
+  <!-- Countdown -->
+  <div id="countdownOverlay">
+    <div id="countdownNum">3</div>
+  </div>
+  <!-- Mobile -->
+  <div class="mobile-btns">
+    <div class="touch-btn" id="btnL">&lt;</div>
+    <div class="touch-btn" id="btnR">&gt;</div>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div id="gameOverScreen" class="screen">
+  <div class="gameover-box">
+    <div class="gameover-title">GAME OVER</div>
+    <div>
+      <div class="result-label">YOUR SCORE</div>
+      <div class="result-val" id="finalScore">000000</div>
+    </div>
+    <div class="new-record blink" id="newRecord" style="display:none">** NEW RECORD **</div>
+    <div class="title-btns">
+      <button class="btn" onclick="startGame()">RETRY</button>
+      <button class="btn accent" onclick="goRanking()">RANKING</button>
+      <button class="btn accent" onclick="goTitle()">TITLE</button>
+    </div>
+  </div>
+</div>
+
+<!-- RANKING -->
+<div id="rankingScreen" class="screen">
+  <div class="rank-title">RANKING</div>
+  <div class="rank-divider"></div>
+  <div id="rankContent"><div class="loading-txt blink">LOADING...</div></div>
+  <div class="title-btns">
+    <button class="btn accent" onclick="goTitle()">TITLE</button>
+  </div>
+</div>
+
+<script type="module">
+// ==================== FIREBASE ====================
+import { initializeApp }   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey:            "YOUR_API_KEY",
+  authDomain:        "YOUR_PROJECT.firebaseapp.com",
+  projectId:         "YOUR_PROJECT_ID",
+  storageBucket:     "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId:             "YOUR_APP_ID"
+};
+
+let db = null;
+try {
+  const app = initializeApp(firebaseConfig);
+  db = getFirestore(app);
+} catch(e) { /* Firebase not configured */ }
+
+// ==================== PALETTE (canvas) ====================
+const C = {
+  black:  '#000000',
+  white:  '#FCFCFC',
+  red:    '#F83800',
+  blue:   '#0058F8',
+  green:  '#00A800',
+  orange: '#FCA044',
+  grey:   '#787878',
+  lgrey:  '#BCBCBC',
+  road:   '#1C1C1C',  // near-black for road surface
+  stripe: '#BCBCBC',  // lane dashes
+};
+
+// ==================== STATE ====================
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+let W, H, laneW, roadL, roadR;
+const LANES = 5;
+
+let gState = 'idle'; // idle | countdown | playing | over
+
+let score, speed, lives, dist, playerName;
+let hiScore = parseInt(localStorage.getItem('hd_hi') || '0');
+document.getElementById('titleHi').textContent = pad(hiScore, 6);
+
+let player  = {};
+let enemies = [];
+let sparks  = [];
+let invTimer = 0;
+
+let roadOff  = 0;
+let dashOff  = 0;
+let spawnTmr = 0;
+let raf      = null;
+let prevTs   = 0;
+let cdStep   = 0; // countdown 3,2,1,GO
+
+// ==================== RESIZE ====================
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  laneW = Math.min(90, (W * 0.7) / LANES);
+  roadL = W / 2 - laneW * LANES / 2;
+  roadR = W / 2 + laneW * LANES / 2;
+  if (player.lane != null)
+    player.x = roadL + (player.lane + 0.5) * laneW;
+}
+window.addEventListener('resize', resize);
+
+// ==================== HELPERS ====================
+function pad(n, len) { return String(Math.floor(n)).padStart(len, '0'); }
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ==================== NAVIGATION ====================
+window.goTitle       = () => { stopLoop(); showScreen('titleScreen'); };
+window.showNameEntry = () => {
+  showScreen('nameScreen');
+  setTimeout(() => document.getElementById('nameInput').focus(), 100);
+};
+window.startGameFromName = () => {
+  const v = document.getElementById('nameInput').value.trim().toUpperCase();
+  playerName = v || 'PLAYER';
+  startGame();
+};
+window.goRanking = async () => {
+  if (score > 0) saveLocal(playerName, score);
+  showScreen('rankingScreen');
+  document.getElementById('rankContent').innerHTML = '<div class="loading-txt blink">LOADING...</div>';
+  const rows = await fetchRanking();
+  renderRanking(rows);
+};
+
+document.getElementById('nameInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') window.startGameFromName();
+});
+
+// ==================== START / STOP ====================
+function stopLoop() {
+  if (raf) { cancelAnimationFrame(raf); raf = null; }
+  gState = 'idle';
+}
+
+window.startGame = startGame;
+function startGame() {
+  resize();
+  showScreen('gameScreen');
+
+  score  = 0;
+  speed  = 3;
+  lives  = 3;
+  dist   = 0;
+  enemies = [];
+  sparks  = [];
+  invTimer = 0;
+  spawnTmr = 0;
+  roadOff  = 0;
+  dashOff  = 0;
+  prevTs   = 0;
+
+  const mid = Math.floor(LANES / 2);
+  player = { lane: mid, x: roadL + (mid + 0.5) * laneW, y: H * 0.75,
+             w: laneW * 0.5, h: laneW * 0.85, crashed: false };
+
+  updateLivesUI();
+  updateScoreUI();
+  updateSpdUI();
+
+  // Begin countdown
+  cdStep = 3;
+  gState = 'countdown';
+  document.getElementById('countdownOverlay').classList.add('active');
+  document.getElementById('countdownNum').textContent = '3';
+
+  if (raf) cancelAnimationFrame(raf);
+  prevTs = 0;
+  raf = requestAnimationFrame(loop);
+}
+
+// ==================== INPUT ====================
+const keys = {};
+window.addEventListener('keydown', e => {
+  if (keys[e.code]) return;
+  keys[e.code] = true;
+  if (gState === 'playing') {
+    if (e.code === 'ArrowLeft'  || e.code === 'KeyA') movePl(-1);
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') movePl(1);
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+document.getElementById('btnL').addEventListener('touchstart', e => {
+  e.preventDefault(); if (gState === 'playing') movePl(-1);
+}, { passive: false });
+document.getElementById('btnR').addEventListener('touchstart', e => {
+  e.preventDefault(); if (gState === 'playing') movePl(1);
+}, { passive: false });
+
+let swX = null;
+canvas.addEventListener('touchstart', e => { swX = e.touches[0].clientX; }, { passive: true });
+canvas.addEventListener('touchend',   e => {
+  if (swX == null || gState !== 'playing') return;
+  const d = e.changedTouches[0].clientX - swX;
+  if (Math.abs(d) > 30) movePl(d > 0 ? 1 : -1);
+  swX = null;
+}, { passive: true });
+
+function movePl(dir) {
+  if (player.crashed) return;
+  const n = player.lane + dir;
+  if (n < 0 || n >= LANES) return;
+  player.lane = n;
+  player.x = roadL + (n + 0.5) * laneW; // instant snap (pixel-art feel)
+}
+
+// ==================== LOOP ====================
+let cdTimer = 0;
+
+function loop(ts) {
+  raf = requestAnimationFrame(loop);
+  const dt = prevTs ? Math.min((ts - prevTs) / 16.67, 3) : 1;
+  prevTs = ts;
+
+  if (gState === 'countdown') {
+    updateCountdown(dt);
+    drawAll();
+    return;
+  }
+  if (gState === 'playing') {
+    updateGame(dt);
+    drawAll();
+  }
+  // 'over': loop keeps drawing but no logic
+  if (gState === 'over') drawAll();
+}
+
+// ==================== COUNTDOWN ====================
+function updateCountdown(dt) {
+  cdTimer += dt;
+  if (cdTimer >= 55) {  // ~1 sec per step at 60fps
+    cdTimer = 0;
+    cdStep--;
+    if (cdStep <= 0) {
+      document.getElementById('countdownOverlay').classList.remove('active');
+      gState = 'playing';
+    } else {
+      document.getElementById('countdownNum').textContent = cdStep === 0 ? 'GO' : String(cdStep);
+    }
+  }
+  // scroll road during countdown for effect
+  roadOff = (roadOff + speed * dt) % (H * 0.12);
+}
+
+// ==================== UPDATE ====================
+function updateGame(dt) {
+  speed  = Math.min(3 + dist / 2000, 20);
+  dist  += speed * dt;
+  score  = Math.floor(dist);
+
+  roadOff = (roadOff + speed * 1.3 * dt) % (H * 0.12);
+  dashOff = (dashOff + speed * 1.3 * dt) % (H * 0.1);
+
+  // Spawn
+  spawnTmr += dt;
+  const interval = Math.max(25, 80 - speed * 2.5);
+  if (spawnTmr >= interval) { spawnTmr = 0; spawnEnemy(); }
+
+  // Move enemies
+  enemies.forEach(e => { e.y += (speed + e.vs) * dt; });
+  enemies = enemies.filter(e => e.y < H + 120);
+
+  // Invincibility
+  if (invTimer > 0) invTimer -= dt;
+
+  // Collision
+  if (invTimer <= 0 && !player.crashed) {
+    for (const e of enemies) {
+      if (hit(player, e)) { crash(e); break; }
+    }
+  }
+
+  // Sparks
+  sparks.forEach(s => {
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.vy += 0.2 * dt;
+    s.life -= dt;
+  });
+  sparks = sparks.filter(s => s.life > 0);
+
+  updateScoreUI();
+  updateSpdUI();
+}
+
+function spawnEnemy() {
+  const lane  = Math.floor(Math.random() * LANES);
+  // Only 2 colors for enemy cars: blue and grey (famicom palette)
+  const color = Math.random() < 0.5 ? C.blue : C.lgrey;
+  const truck = Math.random() < 0.18;
+  enemies.push({
+    lane, color,
+    x: roadL + (lane + 0.5) * laneW,
+    y: -90,
+    w: laneW * (truck ? 0.65 : 0.5),
+    h: laneW * (truck ? 1.2  : 0.85),
+    vs: Math.random() * 0.8,
+    truck,
+  });
+}
+
+function hit(a, b) {
+  const mg = 5;
+  return (a.x - a.w/2 + mg) < (b.x + b.w/2 - mg) &&
+         (a.x + a.w/2 - mg) > (b.x - b.w/2 + mg) &&
+         (a.y - a.h/2 + mg) < (b.y + b.h/2 - mg) &&
+         (a.y + a.h/2 - mg) > (b.y - b.h/2 + mg);
+}
+
+function crash(enemy) {
+  lives--;
+  updateLivesUI();
+  for (let i = 0; i < 18; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 4;
+    sparks.push({
+      x: player.x, y: player.y,
+      vx: Math.cos(a)*sp, vy: Math.sin(a)*sp - 1.5,
+      color: i%2===0 ? C.orange : C.red,
+      life: 20 + Math.random()*15,
+      sz: 3 + Math.random()*3,
+    });
+  }
+  enemies = enemies.filter(e => e !== enemy);
+  if (lives <= 0) {
+    endGame();
+  } else {
+    invTimer = 110;
+  }
+}
+
+function endGame() {
+  gState = 'over';
+  player.crashed = true;
+  if (score > hiScore) {
+    hiScore = score;
+    localStorage.setItem('hd_hi', hiScore);
+  }
+  setTimeout(async () => {
+    document.getElementById('finalScore').textContent = pad(score, 6);
+    document.getElementById('newRecord').style.display =
+      (score > 0 && score >= hiScore) ? 'block' : 'none';
+    showScreen('gameOverScreen');
+    await submitScore(playerName, score);
+  }, 700);
+}
+
+// ==================== DRAW ====================
+function drawAll() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Sky — solid dark
+  ctx.fillStyle = '#0C0C1A';
+  ctx.fillRect(0, 0, W, H * 0.42);
+
+  // Stars (static pixel dots)
+  ctx.fillStyle = C.lgrey;
+  // deterministic pattern using sin
+  for (let i = 0; i < 40; i++) {
+    const sx = ((Math.sin(i*127.1)*0.5+0.5) * W) | 0;
+    const sy = ((Math.sin(i*311.7)*0.5+0.5) * H * 0.38) | 0;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+
+  drawRoad();
+  drawEnemies();
+  drawPlayer();
+  drawSparks();
+}
+
+function drawRoad() {
+  // Road surface
+  ctx.fillStyle = C.road;
+  ctx.fillRect(roadL, H * 0.42, roadR - roadL, H);
+
+  // Shoulders (white solid lines)
+  ctx.fillStyle = C.white;
+  ctx.fillRect(roadL - 4, H * 0.42, 4, H);
+  ctx.fillRect(roadR,     H * 0.42, 4, H);
+
+  // Lane dashes
+  ctx.fillStyle = C.stripe;
+  for (let ln = 1; ln < LANES; ln++) {
+    const lx = (roadL + ln * laneW) | 0;
+    const dh = (H * 0.1) | 0;
+    const gap = (H * 0.07) | 0;
+    let y = (H * 0.42 - dashOff % (dh + gap)) | 0;
+    while (y < H) {
+      ctx.fillRect(lx - 2, y, 4, dh);
+      y += dh + gap;
+    }
+  }
+}
+
+function fillRect(x, y, w, h) {
+  ctx.fillRect((x - w/2)|0, (y - h/2)|0, w|0, h|0);
+}
+
+function drawCar(x, y, w, h, bodyColor, windColor, lightColor, dir) {
+  // dir: 1 = facing down (enemy), -1 = facing up (player)
+  ctx.fillStyle = bodyColor;
+  ctx.fillRect((x-w/2)|0, (y-h/2)|0, w|0, h|0);
+
+  // windshield
+  const ww = w * 0.55, wh = h * 0.22;
+  ctx.fillStyle = windColor;
+  ctx.fillRect((x-ww/2)|0, dir===1 ? (y-h/2+h*0.08)|0 : (y-h/2+h*0.1)|0, ww|0, wh|0);
+
+  // wheels (black squares)
+  ctx.fillStyle = C.black;
+  const wlw = w*0.16, wlh = h*0.22;
+  ctx.fillRect((x-w/2-wlw*0.5)|0, (y-h*0.28)|0, wlw|0, wlh|0);
+  ctx.fillRect((x+w/2-wlw*0.5)|0, (y-h*0.28)|0, wlw|0, wlh|0);
+  ctx.fillRect((x-w/2-wlw*0.5)|0, (y+h*0.08)|0, wlw|0, wlh|0);
+  ctx.fillRect((x+w/2-wlw*0.5)|0, (y+h*0.08)|0, wlw|0, wlh|0);
+
+  // lights
+  ctx.fillStyle = lightColor;
+  const lw = w*0.14, lh = h*0.06;
+  const ly = dir===1 ? (y+h/2-lh*1.5)|0 : (y-h/2)|0;
+  ctx.fillRect((x-w*0.38)|0, ly, lw|0, lh|0);
+  ctx.fillRect((x+w*0.24)|0, ly, lw|0, lh|0);
+}
+
+function drawPlayer() {
+  if (player.crashed) return;
+  // flash during invincibility
+  if (invTimer > 0 && Math.floor(invTimer/7)%2===0) return;
+
+  drawCar(player.x, player.y, player.w, player.h, C.orange, C.blue, C.white, -1);
+
+  // exhaust at high speed — pixel dots
+  if (speed > 9) {
+    ctx.fillStyle = C.red;
+    const ex = [player.x - player.w*0.2, player.x + player.w*0.2];
+    ex.forEach(ex => {
+      for (let i = 0; i < 3; i++) {
+        ctx.fillRect(ex|0, (player.y + player.h/2 + i*4)|0, 4, 3);
+      }
+    });
+  }
+}
+
+function drawEnemies() {
+  enemies.forEach(e => {
+    drawCar(e.x, e.y, e.w, e.h, e.color, C.grey, C.red, 1);
+  });
+}
+
+function drawSparks() {
+  sparks.forEach(s => {
+    ctx.globalAlpha = Math.max(0, s.life / 25);
+    ctx.fillStyle = s.color;
+    ctx.fillRect((s.x - s.sz/2)|0, (s.y - s.sz/2)|0, s.sz|0, s.sz|0);
+  });
+  ctx.globalAlpha = 1;
+}
+
+// ==================== UI ====================
+function updateScoreUI() {
+  document.getElementById('uiScore').textContent = pad(score, 6);
+}
+function updateSpdUI() {
+  const kmh = Math.floor(speed * 18);
+  document.getElementById('uiSpd').textContent = pad(kmh, 3);
+  const pct = Math.min(100, (speed - 3) / 17 * 100);
+  const fill = document.getElementById('spdFill');
+  fill.style.width = pct + '%';
+  fill.style.background = pct > 70 ? C.red : pct > 40 ? C.orange : C.green;
+}
+function updateLivesUI() {
+  document.querySelectorAll('.life-pip').forEach((el, i) => {
+    el.classList.toggle('lost', i >= lives);
+  });
+}
+
+// ==================== SCORES ====================
+async function submitScore(name, sc) {
+  if (!db || !sc) return;
+  try {
+    await addDoc(collection(db, 'scores'), {
+      name: (name||'PLAYER').slice(0,8).toUpperCase(),
+      score: sc,
+      createdAt: serverTimestamp(),
+    });
+  } catch(e) { /* ignore */ }
+}
+
+async function fetchRanking() {
+  if (db) {
+    try {
+      const q = query(collection(db,'scores'), orderBy('score','desc'), limit(10));
+      const snap = await getDocs(q);
+      return snap.docs.map(d => ({ name: d.data().name, score: d.data().score }));
+    } catch(e) { /* fall through */ }
+  }
+  return (JSON.parse(localStorage.getItem('hd_scores')||'[]'))
+    .sort((a,b)=>b.score-a.score).slice(0,10);
+}
+
+function saveLocal(name, sc) {
+  if (!sc) return;
+  const arr = JSON.parse(localStorage.getItem('hd_scores')||'[]');
+  arr.push({ name, score: sc });
+  localStorage.setItem('hd_scores', JSON.stringify(arr.sort((a,b)=>b.score-a.score).slice(0,50)));
+}
+
+function renderRanking(rows) {
+  if (!rows || !rows.length) {
+    document.getElementById('rankContent').innerHTML =
+      '<div class="loading-txt" style="color:#787878">NO SCORES YET</div>';
+    return;
+  }
+  const clsMap = ['rk-1','rk-2','rk-3'];
+  let html = `<table class="rank-table"><thead><tr>
+    <th>RANK</th><th>NAME</th><th>SCORE</th>
+  </tr></thead><tbody>`;
+  rows.forEach((r,i) => {
+    const cls = clsMap[i] || '';
+    const me  = r.name === playerName && r.score === score && score > 0 ? 'rk-me' : '';
+    html += `<tr class="${cls} ${me}">
+      <td><span class="rk-num">${i+1}</span></td>
+      <td class="rk-name">${r.name}</td>
+      <td class="rk-score">${pad(r.score,6)}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('rankContent').innerHTML = html;
+}
+
+// ==================== INIT ====================
+resize();
+</script>
+</body>
+</html>
